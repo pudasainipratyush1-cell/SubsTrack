@@ -1,0 +1,1591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SubsTrack — Smart Subscription Manager</title>
+<style>
+  :root {
+    --bg-primary: #0A0A0F;
+    --bg-secondary: #111118;
+    --bg-card: #16161F;
+    --bg-card-hover: #1C1C28;
+    --neon-blue: #00D4FF;
+    --neon-purple: #A855F7;
+    --neon-blue-dim: rgba(0,212,255,0.15);
+    --neon-purple-dim: rgba(168,85,247,0.15);
+    --gradient: linear-gradient(135deg, #00D4FF, #A855F7);
+    --gradient-glow: linear-gradient(135deg, rgba(0,212,255,0.2), rgba(168,85,247,0.2));
+    --text-primary: #F0F0FF;
+    --text-secondary: #9090B0;
+    --text-muted: #5A5A7A;
+    --border: rgba(255,255,255,0.07);
+    --border-neon: rgba(0,212,255,0.3);
+    --success: #10B981;
+    --warning: #F59E0B;
+    --danger: #EF4444;
+    --radius: 16px;
+    --radius-sm: 10px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; background:var(--bg-primary); color:var(--text-primary); font-family:'Segoe UI',system-ui,-apple-system,sans-serif; overflow:hidden; }
+
+  #app { display:flex; flex-direction:column; height:100vh; max-width:430px; margin:0 auto; background:var(--bg-primary); position:relative; overflow:hidden; box-shadow:0 0 80px rgba(0,0,0,0.8); }
+
+  .screen { display:none; flex-direction:column; height:100%; overflow-y:auto; overflow-x:hidden; padding-bottom:80px; }
+  .screen.active { display:flex; }
+  .screen::-webkit-scrollbar { width:3px; }
+  .screen::-webkit-scrollbar-track { background:transparent; }
+  .screen::-webkit-scrollbar-thumb { background:var(--neon-purple-dim); border-radius:2px; }
+
+  @keyframes fadeIn { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+  @keyframes pulse-neon { 0%,100%{box-shadow:0 0 0px rgba(0,212,255,0.4)} 50%{box-shadow:0 0 20px rgba(0,212,255,0.8)} }
+  @keyframes shimmer { 0%{background-position:-200% 0} 100%{background-position:200% 0} }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  @keyframes slide-up { from{opacity:0;transform:translateY(30px)} to{opacity:1;transform:translateY(0)} }
+  @keyframes ticker-scroll { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+  @keyframes price-flash-green { 0%,100%{background:transparent} 30%{background:rgba(16,185,129,0.25)} }
+  @keyframes price-flash-red { 0%,100%{background:transparent} 30%{background:rgba(239,68,68,0.25)} }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .animate-in { animation:fadeIn 0.4s ease both; }
+  .delay-1 { animation-delay:0.05s; }
+  .delay-2 { animation-delay:0.1s; }
+  .delay-3 { animation-delay:0.15s; }
+  .delay-4 { animation-delay:0.2s; }
+  .delay-5 { animation-delay:0.25s; }
+  .delay-6 { animation-delay:0.3s; }
+  .delay-7 { animation-delay:0.35s; }
+
+  .screen-header { padding:20px 20px 0; flex-shrink:0; }
+  .header-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+  .app-logo { font-size:22px; font-weight:800; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; letter-spacing:-0.5px; }
+  .header-greeting { font-size:13px; color:var(--text-muted); }
+  .avatar-btn { width:38px; height:38px; border-radius:50%; background:var(--gradient); border:2px solid var(--bg-card); display:flex; align-items:center; justify-content:center; font-size:16px; cursor:pointer; flex-shrink:0; }
+
+  .card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:18px; }
+  .card-glow { background:var(--bg-card); border:1px solid var(--border-neon); border-radius:var(--radius); padding:18px; box-shadow:0 0 30px rgba(0,212,255,0.05); }
+  .card-gradient { background:linear-gradient(135deg, rgba(0,212,255,0.12), rgba(168,85,247,0.12)); border:1px solid rgba(168,85,247,0.3); border-radius:var(--radius); padding:18px; }
+
+  .bottom-nav { position:absolute; bottom:0; left:0; right:0; background:rgba(10,10,15,0.95); backdrop-filter:blur(20px); border-top:1px solid var(--border); display:flex; padding:8px 0 12px; z-index:100; }
+  .nav-item { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; padding:6px; border-radius:8px; transition:all 0.2s; }
+  .nav-icon { font-size:20px; transition:transform 0.2s; }
+  .nav-label { font-size:10px; color:var(--text-muted); font-weight:500; transition:color 0.2s; }
+  .nav-item.active .nav-label { color:var(--neon-blue); }
+  .nav-item.active .nav-icon { transform:scale(1.15); filter:drop-shadow(0 0 6px var(--neon-blue)); }
+  .nav-item:hover { background:var(--neon-blue-dim); }
+
+  .btn { display:flex; align-items:center; justify-content:center; gap:8px; padding:14px 20px; border-radius:var(--radius-sm); font-size:15px; font-weight:600; cursor:pointer; border:none; transition:all 0.2s; width:100%; }
+  .btn-primary { background:var(--gradient); color:#000; animation:pulse-neon 3s infinite; }
+  .btn-primary:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(0,212,255,0.3); }
+  .btn-secondary { background:var(--bg-card); border:1px solid var(--border-neon); color:var(--neon-blue); }
+  .btn-secondary:hover { background:var(--neon-blue-dim); }
+  .btn-ghost { background:transparent; color:var(--text-secondary); font-size:14px; padding:10px; }
+  .btn-sm { padding:8px 14px; font-size:13px; border-radius:8px; }
+  .btn-cancel { background:linear-gradient(135deg,rgba(239,68,68,0.2),rgba(168,85,247,0.2)); border:1px solid rgba(239,68,68,0.5); color:#FF6B6B; width:100%; border-radius:var(--radius-sm); padding:13px; font-size:14px; font-weight:700; cursor:pointer; transition:all 0.3s; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .btn-cancel:hover { transform:scale(1.02); box-shadow:0 4px 20px rgba(239,68,68,0.3); }
+
+  .tag { display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:600; }
+  .tag-blue { background:var(--neon-blue-dim); color:var(--neon-blue); border:1px solid rgba(0,212,255,0.3); }
+  .tag-purple { background:var(--neon-purple-dim); color:var(--neon-purple); border:1px solid rgba(168,85,247,0.3); }
+  .tag-success { background:rgba(16,185,129,0.15); color:var(--success); border:1px solid rgba(16,185,129,0.3); }
+  .tag-warning { background:rgba(245,158,11,0.15); color:var(--warning); border:1px solid rgba(245,158,11,0.3); }
+  .tag-danger { background:rgba(239,68,68,0.15); color:var(--danger); border:1px solid rgba(239,68,68,0.3); }
+
+  /* LOGIN */
+  #screen-login { justify-content:center; padding-bottom:0; }
+  .login-bg { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  .login-orb { position:absolute; border-radius:50%; filter:blur(80px); }
+  .orb1 { width:300px; height:300px; background:rgba(0,212,255,0.15); top:-80px; right:-80px; animation:float 6s ease-in-out infinite; }
+  .orb2 { width:250px; height:250px; background:rgba(168,85,247,0.15); bottom:-60px; left:-60px; animation:float 8s ease-in-out infinite reverse; }
+  .login-content { position:relative; z-index:1; padding:40px 28px; display:flex; flex-direction:column; gap:28px; }
+  .login-logo-section { text-align:center; animation:fadeIn 0.6s ease; }
+  .login-logo-icon { font-size:56px; animation:float 4s ease-in-out infinite; display:block; margin-bottom:12px; }
+  .login-logo-text { font-size:32px; font-weight:900; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; letter-spacing:-1px; }
+  .login-tagline { font-size:14px; color:var(--text-muted); margin-top:6px; }
+  .login-form { display:flex; flex-direction:column; gap:14px; }
+  .form-group { position:relative; }
+  .form-icon { position:absolute; left:14px; top:50%; transform:translateY(-50%); font-size:16px; z-index:1; }
+  .form-input { width:100%; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:14px 14px 14px 44px; color:var(--text-primary); font-size:15px; outline:none; transition:border-color 0.2s,box-shadow 0.2s; }
+  .form-input:focus { border-color:var(--neon-blue); box-shadow:0 0 0 3px rgba(0,212,255,0.1); }
+  .form-input::placeholder { color:var(--text-muted); }
+  .login-divider { display:flex; align-items:center; gap:12px; color:var(--text-muted); font-size:13px; }
+  .login-divider::before,.login-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+  .biometric-row { display:flex; gap:12px; }
+  .bio-btn { flex:1; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:14px; display:flex; align-items:center; justify-content:center; gap:8px; font-size:14px; font-weight:600; cursor:pointer; transition:all 0.2s; color:var(--text-primary); }
+  .bio-btn:hover { border-color:var(--neon-purple); background:var(--neon-purple-dim); }
+  .tfa-badge { background:var(--gradient-glow); border:1px solid rgba(168,85,247,0.3); border-radius:8px; padding:10px 14px; display:flex; align-items:center; gap:10px; font-size:13px; }
+  .signup-row { text-align:center; font-size:13px; color:var(--text-muted); }
+  .signup-row a { color:var(--neon-blue); cursor:pointer; text-decoration:none; font-weight:600; }
+
+  /* DASHBOARD */
+  .dashboard-section { padding:0 20px; margin-bottom:18px; }
+  .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .section-title { font-size:14px; font-weight:700; color:var(--text-secondary); letter-spacing:0.5px; text-transform:uppercase; }
+  .see-all { font-size:13px; color:var(--neon-blue); cursor:pointer; font-weight:600; }
+  .total-spend-card { margin:16px 20px; background:linear-gradient(135deg,#0D1B2A,#1A0A2E); border:1px solid rgba(0,212,255,0.25); border-radius:20px; padding:22px; position:relative; overflow:hidden; }
+  .total-spend-card::before { content:''; position:absolute; top:-40px; right:-40px; width:160px; height:160px; background:radial-gradient(circle,rgba(0,212,255,0.15),transparent 70%); pointer-events:none; }
+  .total-spend-card::after { content:''; position:absolute; bottom:-40px; left:-20px; width:120px; height:120px; background:radial-gradient(circle,rgba(168,85,247,0.12),transparent 70%); pointer-events:none; }
+  .total-label { font-size:12px; color:var(--text-muted); margin-bottom:6px; letter-spacing:1px; text-transform:uppercase; }
+  .total-amount { font-size:42px; font-weight:900; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; line-height:1; }
+  .total-meta { display:flex; align-items:center; gap:10px; margin-top:10px; }
+  .total-change { display:flex; align-items:center; gap:4px; font-size:13px; font-weight:600; }
+  .change-up { color:var(--danger); }
+  .change-down { color:var(--success); }
+  .sub-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; display:flex; align-items:center; gap:14px; transition:all 0.2s; cursor:pointer; margin-bottom:8px; }
+  .sub-card:hover { background:var(--bg-card-hover); border-color:var(--border-neon); transform:translateX(2px); }
+  .sub-icon { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; }
+  .sub-info { flex:1; min-width:0; }
+  .sub-name { font-size:15px; font-weight:700; margin-bottom:2px; }
+  .sub-meta { font-size:12px; color:var(--text-muted); }
+  .sub-price { text-align:right; flex-shrink:0; }
+  .sub-amount { font-size:16px; font-weight:800; color:var(--neon-blue); }
+  .sub-freq { font-size:11px; color:var(--text-muted); }
+  .spend-bars { display:flex; align-items:flex-end; gap:6px; height:50px; margin-top:14px; }
+  .bar-wrap { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .bar { width:100%; border-radius:4px 4px 0 0; }
+  .bar-label { font-size:9px; color:var(--text-muted); }
+
+  /* CANCEL */
+  .cancel-hero { margin:16px 20px; text-align:center; }
+  .cancel-hero h1 { font-size:24px; font-weight:800; margin-bottom:6px; }
+  .cancel-hero p { font-size:14px; color:var(--text-muted); }
+  .cancel-list { padding:0 20px; display:flex; flex-direction:column; gap:12px; }
+  .cancel-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:16px; transition:all 0.25s; }
+  .cancel-card:hover { border-color:rgba(239,68,68,0.4); }
+  .cancel-card-top { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+  .cancel-card-info { flex:1; }
+  .cancel-service-name { font-size:16px; font-weight:700; }
+  .cancel-service-detail { font-size:12px; color:var(--text-muted); margin-top:2px; }
+  .cancel-card-price { text-align:right; }
+  .cancel-price-val { font-size:18px; font-weight:800; color:var(--danger); }
+  .cancel-price-yr { font-size:11px; color:var(--text-muted); }
+  .waste-badge { display:inline-flex; align-items:center; gap:4px; background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.3); border-radius:20px; padding:4px 10px; font-size:11px; color:var(--warning); margin-bottom:12px; }
+
+  /* AI COACH */
+  .coach-card { background:linear-gradient(135deg,rgba(0,212,255,0.08),rgba(168,85,247,0.12)); border:1px solid rgba(168,85,247,0.3); border-radius:20px; padding:20px; margin-bottom:16px; }
+  .coach-ai-icon { font-size:40px; margin-bottom:10px; animation:float 4s ease-in-out infinite; display:block; }
+  .coach-title { font-size:20px; font-weight:800; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin-bottom:4px; }
+  .coach-subtitle { font-size:13px; color:var(--text-muted); }
+  .insight-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:10px; display:flex; gap:14px; align-items:flex-start; transition:border-color 0.2s; }
+  .insight-card:hover { border-color:var(--border-neon); }
+  .insight-icon-wrap { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .insight-text { flex:1; }
+  .insight-title { font-size:14px; font-weight:700; margin-bottom:4px; }
+  .insight-desc { font-size:12px; color:var(--text-muted); line-height:1.5; }
+  .insight-delta { font-size:13px; font-weight:800; margin-top:6px; }
+  .delta-up { color:var(--danger); }
+  .delta-down { color:var(--success); }
+  .spend-cat { margin:0 20px 16px; }
+  .cat-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .cat-label { font-size:13px; font-weight:600; width:90px; flex-shrink:0; }
+  .cat-bar-wrap { flex:1; background:rgba(255,255,255,0.06); border-radius:20px; height:8px; overflow:hidden; }
+  .cat-bar { height:100%; border-radius:20px; }
+  .cat-amount { font-size:13px; font-weight:700; color:var(--text-secondary); width:40px; text-align:right; flex-shrink:0; }
+
+  /* GOALS */
+  .goals-hero { margin:16px 20px; }
+  .goal-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:18px; margin:0 20px 12px; transition:all 0.2s; }
+  .goal-card:hover { border-color:var(--border-neon); }
+  .goal-header { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+  .goal-icon { font-size:28px; }
+  .goal-info { flex:1; }
+  .goal-name { font-size:16px; font-weight:700; margin-bottom:2px; }
+  .goal-timeline { font-size:12px; color:var(--text-muted); }
+  .goal-amount { text-align:right; }
+  .goal-current { font-size:16px; font-weight:800; color:var(--neon-blue); }
+  .goal-target { font-size:11px; color:var(--text-muted); }
+  .goal-progress-wrap { background:rgba(255,255,255,0.06); border-radius:20px; height:10px; overflow:hidden; margin-bottom:8px; }
+  .goal-progress-bar { height:100%; border-radius:20px; position:relative; overflow:hidden; }
+  .goal-progress-bar::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.2),transparent); animation:shimmer 2s infinite; background-size:200% 100%; }
+  .goal-meta-row { display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); }
+
+  /* PAYWALL */
+  #screen-paywall { padding-bottom:0; }
+  .paywall-bg { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 0%,rgba(168,85,247,0.2) 0%,transparent 60%),radial-gradient(ellipse at 80% 80%,rgba(0,212,255,0.1) 0%,transparent 50%); pointer-events:none; }
+  .paywall-content { position:relative; z-index:1; padding:28px 22px; display:flex; flex-direction:column; gap:18px; height:100%; overflow-y:auto; padding-bottom:20px; }
+  .paywall-title { font-size:26px; font-weight:900; text-align:center; line-height:1.2; }
+  .paywall-title span { background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .plan-toggle { display:flex; background:var(--bg-card); border-radius:var(--radius-sm); padding:4px; gap:4px; }
+  .plan-toggle-btn { flex:1; padding:10px; border-radius:8px; border:none; background:transparent; color:var(--text-muted); font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s; position:relative; }
+  .plan-toggle-btn.active { background:var(--gradient); color:#000; }
+  .plan-toggle-btn .save-tag { position:absolute; top:-8px; right:4px; background:var(--success); color:#fff; font-size:9px; font-weight:700; padding:2px 6px; border-radius:20px; }
+  .price-display { text-align:center; }
+  .price-main { font-size:52px; font-weight:900; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; line-height:1; }
+  .price-period { font-size:15px; color:var(--text-muted); margin-top:4px; }
+  .price-original { font-size:13px; color:var(--text-muted); text-decoration:line-through; margin-top:2px; }
+  .features-list { display:flex; flex-direction:column; gap:10px; }
+  .feature-row { display:flex; align-items:center; gap:12px; font-size:14px; }
+  .feature-check { width:22px; height:22px; border-radius:50%; background:var(--gradient); display:flex; align-items:center; justify-content:center; font-size:11px; flex-shrink:0; color:#000; font-weight:800; }
+  .trial-note { text-align:center; font-size:12px; color:var(--text-muted); display:flex; align-items:center; justify-content:center; gap:6px; }
+  .plan-cards { display:flex; flex-direction:column; gap:10px; }
+  .plan-card { background:var(--bg-card); border:2px solid var(--border); border-radius:var(--radius); padding:16px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; transition:all 0.25s; }
+  .plan-card.selected { border-color:var(--neon-blue); background:var(--neon-blue-dim); }
+  .plan-card.popular { border-color:var(--neon-purple); }
+  .plan-card-left { display:flex; flex-direction:column; gap:3px; }
+  .plan-card-name { font-size:15px; font-weight:700; }
+  .plan-card-desc { font-size:12px; color:var(--text-muted); }
+  .plan-card-right { text-align:right; }
+  .plan-card-price { font-size:18px; font-weight:800; color:var(--neon-blue); }
+  .plan-card-sub { font-size:11px; color:var(--text-muted); }
+  .popular-pill { background:var(--gradient); color:#000; font-size:10px; font-weight:800; padding:3px 10px; border-radius:20px; display:inline-block; margin-bottom:4px; }
+  .paywall-content::-webkit-scrollbar { width:2px; }
+  .paywall-content::-webkit-scrollbar-thumb { background:var(--neon-purple-dim); }
+
+  /* ===================== STOCKS SCREEN ===================== */
+  .stocks-portfolio-card {
+    margin: 14px 20px;
+    background: linear-gradient(135deg, #0A1628, #150A28);
+    border: 1px solid rgba(0,212,255,0.2);
+    border-radius: 22px;
+    padding: 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .stocks-portfolio-card::before {
+    content:'';position:absolute;top:-50px;right:-50px;
+    width:180px;height:180px;
+    background:radial-gradient(circle,rgba(0,212,255,0.12),transparent 70%);
+    pointer-events:none;
+  }
+  .stocks-portfolio-card::after {
+    content:'';position:absolute;bottom:-40px;left:-30px;
+    width:140px;height:140px;
+    background:radial-gradient(circle,rgba(168,85,247,0.1),transparent 70%);
+    pointer-events:none;
+  }
+  .portfolio-label { font-size:11px; color:var(--text-muted); letter-spacing:1px; text-transform:uppercase; margin-bottom:4px; }
+  .portfolio-value { font-size:40px; font-weight:900; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; line-height:1.1; }
+  .portfolio-meta-row { display:flex; align-items:center; gap:12px; margin-top:10px; flex-wrap:wrap; }
+  .portfolio-gain { font-size:14px; font-weight:700; }
+  .gain-positive { color: var(--success); }
+  .gain-negative { color: var(--danger); }
+
+  /* Ticker tape */
+  .ticker-wrap { overflow:hidden; background:rgba(255,255,255,0.03); border-top:1px solid var(--border); border-bottom:1px solid var(--border); padding:7px 0; margin:4px 0 14px; }
+  .ticker-inner { display:flex; gap:0; white-space:nowrap; animation:ticker-scroll 24s linear infinite; }
+  .ticker-item { display:inline-flex; align-items:center; gap:6px; padding:0 20px; font-size:12px; font-weight:600; border-right:1px solid var(--border); }
+  .ticker-sym { color:var(--text-secondary); }
+  .ticker-price { color:var(--text-primary); }
+  .ticker-chg-pos { color:var(--success); }
+  .ticker-chg-neg { color:var(--danger); }
+
+  /* Market status */
+  .market-status { display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:600; color:var(--success); }
+  .market-dot { width:7px; height:7px; background:var(--success); border-radius:50%; animation:blink 1.5s infinite; }
+
+  /* Search bar */
+  .stock-search-wrap { margin:0 20px 14px; position:relative; }
+  .stock-search-input { width:100%; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 12px 12px 40px; color:var(--text-primary); font-size:14px; outline:none; transition:border-color 0.2s; }
+  .stock-search-input:focus { border-color:var(--neon-blue); box-shadow:0 0 0 3px rgba(0,212,255,0.08); }
+  .stock-search-input::placeholder { color:var(--text-muted); }
+  .stock-search-icon { position:absolute; left:13px; top:50%; transform:translateY(-50%); font-size:15px; }
+
+  /* Filter tabs */
+  .stock-filter-tabs { display:flex; gap:8px; padding:0 20px; margin-bottom:14px; overflow-x:auto; }
+  .stock-filter-tabs::-webkit-scrollbar { display:none; }
+  .stock-tab { padding:6px 14px; border-radius:20px; border:1px solid var(--border); background:transparent; color:var(--text-muted); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; transition:all 0.2s; }
+  .stock-tab.active { background:var(--gradient); border-color:transparent; color:#000; }
+  .stock-tab:hover:not(.active) { border-color:var(--neon-blue); color:var(--neon-blue); }
+
+  /* Watchlist items */
+  .watchlist-section { padding:0 20px; }
+  .stock-row {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.22s;
+    position: relative;
+    overflow: hidden;
+  }
+  .stock-row:hover { background:var(--bg-card-hover); border-color:rgba(0,212,255,0.25); transform:translateX(2px); }
+  .stock-row.flash-green { animation: price-flash-green 0.6s ease; }
+  .stock-row.flash-red { animation: price-flash-red 0.6s ease; }
+  .stock-logo { width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; font-weight:700; font-size:14px; }
+  .stock-left { flex:1; min-width:0; }
+  .stock-sym { font-size:15px; font-weight:800; margin-bottom:1px; }
+  .stock-name { font-size:11px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stock-middle { flex:0 0 80px; display:flex; align-items:center; justify-content:center; }
+  .stock-right { text-align:right; flex-shrink:0; }
+  .stock-price { font-size:16px; font-weight:800; }
+  .stock-chg { font-size:12px; font-weight:700; margin-top:2px; }
+
+  /* SVG sparkline */
+  .sparkline { display:block; }
+
+  /* Range selector */
+  .range-selector { display:flex; gap:6px; padding:0 20px; margin-bottom:16px; }
+  .range-btn { flex:1; padding:6px 0; background:var(--bg-card); border:1px solid var(--border); border-radius:8px; color:var(--text-muted); font-size:12px; font-weight:700; cursor:pointer; text-align:center; transition:all 0.2s; }
+  .range-btn.active { background:rgba(0,212,255,0.15); border-color:var(--neon-blue); color:var(--neon-blue); }
+
+  /* Portfolio mini cards */
+  .portfolio-stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:0 20px; margin-bottom:16px; }
+  .port-stat-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px; }
+  .port-stat-label { font-size:11px; color:var(--text-muted); margin-bottom:4px; }
+  .port-stat-value { font-size:18px; font-weight:800; }
+
+  /* Stock detail modal */
+  .stock-detail-handle { width:36px; height:4px; background:var(--border); border-radius:2px; margin:0 auto 18px; }
+  .detail-header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:16px; }
+  .detail-sym { font-size:24px; font-weight:900; }
+  .detail-name { font-size:13px; color:var(--text-muted); margin-top:2px; }
+  .detail-price-block { text-align:right; }
+  .detail-price { font-size:28px; font-weight:900; }
+  .detail-chg { font-size:14px; font-weight:700; margin-top:3px; }
+  .detail-chart-wrap { background:var(--bg-card); border-radius:var(--radius-sm); padding:14px 10px; margin-bottom:16px; position:relative; overflow:hidden; }
+  .detail-range-tabs { display:flex; gap:6px; margin-bottom:14px; }
+  .drange-btn { flex:1; padding:7px 0; background:var(--bg-card); border:1px solid var(--border); border-radius:8px; color:var(--text-muted); font-size:12px; font-weight:700; cursor:pointer; text-align:center; transition:all 0.2s; }
+  .drange-btn.active { background:var(--gradient); border-color:transparent; color:#000; }
+  .detail-stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+  .detail-stat { background:var(--bg-card); border-radius:var(--radius-sm); padding:11px 13px; }
+  .detail-stat-label { font-size:11px; color:var(--text-muted); margin-bottom:3px; }
+  .detail-stat-value { font-size:15px; font-weight:800; }
+  .alert-toggle-row { display:flex; align-items:center; justify-content:space-between; background:var(--bg-card); border-radius:var(--radius-sm); padding:14px; margin-bottom:10px; }
+  .alert-toggle-label { font-size:14px; font-weight:600; }
+  .alert-toggle-sub { font-size:11px; color:var(--text-muted); margin-top:2px; }
+  .toggle-switch { width:44px; height:24px; border-radius:12px; background:var(--border); position:relative; cursor:pointer; transition:background 0.3s; flex-shrink:0; }
+  .toggle-switch.on { background:var(--success); }
+  .toggle-knob { width:18px; height:18px; background:#fff; border-radius:50%; position:absolute; top:3px; left:3px; transition:transform 0.3s; box-shadow:0 1px 4px rgba(0,0,0,0.4); }
+  .toggle-switch.on .toggle-knob { transform:translateX(20px); }
+  .buy-sell-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .btn-buy { background:linear-gradient(135deg,#059669,#10B981); color:#fff; border:none; border-radius:var(--radius-sm); padding:13px; font-size:15px; font-weight:700; cursor:pointer; transition:all 0.2s; }
+  .btn-buy:hover { transform:translateY(-2px); box-shadow:0 6px 20px rgba(16,185,129,0.4); }
+  .btn-sell { background:linear-gradient(135deg,#DC2626,#EF4444); color:#fff; border:none; border-radius:var(--radius-sm); padding:13px; font-size:15px; font-weight:700; cursor:pointer; transition:all 0.2s; }
+  .btn-sell:hover { transform:translateY(-2px); box-shadow:0 6px 20px rgba(239,68,68,0.4); }
+
+  /* Notif dot */
+  .notif-dot { width:8px; height:8px; background:var(--danger); border-radius:50%; border:2px solid var(--bg-primary); }
+
+  /* MODALS */
+  .modal-overlay { display:none; position:absolute; inset:0; background:rgba(0,0,0,0.8); backdrop-filter:blur(8px); z-index:200; align-items:flex-end; }
+  .modal-overlay.open { display:flex; }
+  .modal-sheet { background:var(--bg-secondary); border-radius:24px 24px 0 0; padding:28px 24px 40px; width:100%; animation:slide-up 0.35s ease; max-height:90vh; overflow-y:auto; }
+  .modal-sheet::-webkit-scrollbar { width:2px; }
+  .modal-sheet::-webkit-scrollbar-thumb { background:var(--neon-purple-dim); }
+  .modal-handle { width:36px; height:4px; background:var(--border); border-radius:2px; margin:0 auto 20px; }
+  .cancel-success { display:none; text-align:center; padding:20px; }
+  .cancel-success.show { display:block; animation:fadeIn 0.5s ease; }
+  .success-icon { font-size:56px; display:block; margin-bottom:12px; }
+
+  /* EMPTY STATE */
+  .empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:40px 20px; text-align:center; }
+  .empty-state-icon { font-size:64px; margin-bottom:16px; opacity:0.5; }
+  .empty-state-title { font-size:18px; font-weight:700; color:var(--text-primary); margin-bottom:8px; }
+  .empty-state-desc { font-size:14px; color:var(--text-muted); margin-bottom:20px; line-height:1.5; }
+  
+  /* ADD SUBSCRIPTION MODAL */
+  .form-label { display:block; font-size:13px; font-weight:600; color:var(--text-secondary); margin-bottom:6px; }
+  .form-input-full { width:100%; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; color:var(--text-primary); font-size:15px; outline:none; transition:border-color 0.2s,box-shadow 0.2s; }
+  .form-input-full:focus { border-color:var(--neon-blue); box-shadow:0 0 0 3px rgba(0,212,255,0.1); }
+  .form-row { margin-bottom:14px; }
+  .form-select { width:100%; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; color:var(--text-primary); font-size:15px; outline:none; cursor:pointer; }
+  .form-select option { background:var(--bg-primary); color:var(--text-primary); }
+  
+  /* UNUSED SUBSCRIPTION BADGE */
+  .unused-badge { display:inline-flex; align-items:center; gap:4px; background:rgba(239,68,68,0.2); border:1px solid rgba(239,68,68,0.4); border-radius:20px; padding:4px 10px; font-size:11px; color:var(--danger); font-weight:700; text-transform:uppercase; margin-bottom:12px; animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
+
+  /* PREMIUM LOCK BADGE */
+  .premium-lock-badge { position:absolute; top:-2px; right:4px; font-size:10px; background:linear-gradient(135deg,#FFD700,#FFA500); border-radius:50%; width:16px; height:16px; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(255,215,0,0.5); animation:pulse-gold 2s infinite; }
+  @keyframes pulse-gold { 0%,100%{box-shadow:0 2px 8px rgba(255,215,0,0.5)} 50%{box-shadow:0 2px 16px rgba(255,215,0,0.8)} }
+  
+  /* PREMIUM GATE MODAL */
+  .premium-gate-content { text-align:center; }
+  .premium-gate-icon { font-size:64px; margin-bottom:16px; animation:float 3s ease-in-out infinite; display:block; }
+  .premium-gate-title { font-size:24px; font-weight:900; margin-bottom:8px; background:var(--gradient); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .premium-gate-subtitle { font-size:14px; color:var(--text-muted); margin-bottom:20px; line-height:1.5; }
+  .premium-features-mini { background:var(--bg-card); border-radius:var(--radius-sm); padding:16px; margin-bottom:20px; text-align:left; }
+  .premium-feature-item { display:flex; align-items:center; gap:10px; font-size:13px; margin-bottom:10px; }
+  .premium-feature-item:last-child { margin-bottom:0; }
+  .premium-feature-check { color:var(--success); font-size:14px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ===== LOGIN ===== -->
+  <div id="screen-login" class="screen active">
+    <div class="login-bg">
+      <div class="login-orb orb1"></div>
+      <div class="login-orb orb2"></div>
+    </div>
+    <div class="login-content">
+      <div class="login-logo-section">
+        <span class="login-logo-icon">⚡</span>
+        <div class="login-logo-text">SubsTrack</div>
+        <div class="login-tagline">Your subscriptions &amp; stocks, under control.</div>
+      </div>
+      <div class="tfa-badge">
+        <span>🛡️</span>
+        <span style="color:var(--text-secondary);font-size:12px;">2FA Enabled · End-to-end encrypted · Zero data sharing</span>
+      </div>
+      <div class="login-form">
+        <div class="form-group">
+          <span class="form-icon">✉️</span>
+          <input class="form-input" type="email" placeholder="Email address" value="alex@example.com" />
+        </div>
+        <div class="form-group">
+          <span class="form-icon">🔑</span>
+          <input class="form-input" type="password" placeholder="Password" value="••••••••••" />
+        </div>
+        <button class="btn btn-primary" onclick="goToScreen('dashboard')">Sign In →</button>
+        <div class="login-divider">or continue with</div>
+        <div class="biometric-row">
+          <button class="bio-btn" onclick="bioLogin()"><span>🪪</span> Face ID</button>
+          <button class="bio-btn" onclick="bioLogin()"><span>👆</span> Touch ID</button>
+        </div>
+      </div>
+      <div style="text-align:center;">
+        <button class="btn btn-ghost" onclick="goToScreen('paywall')">✨ Start 7-Day Free Trial</button>
+      </div>
+      <div class="signup-row">Don't have an account? <a onclick="goToScreen('paywall')">Sign up free</a></div>
+    </div>
+  </div>
+
+  <!-- ===== DASHBOARD ===== -->
+  <div id="screen-dashboard" class="screen">
+    <div class="screen-header">
+      <div class="header-row">
+        <div>
+          <div class="app-logo">⚡ SubsTrack</div>
+          <div class="header-greeting">Hey Alex 👋 April 2026</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="position:relative;cursor:pointer;" onclick="goToScreen('coach')">
+            <span style="font-size:22px;">🔔</span>
+            <div class="notif-dot" style="position:absolute;top:-2px;right:-2px;"></div>
+          </div>
+          <div class="avatar-btn">😎</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="total-spend-card animate-in">
+      <div class="total-label">Monthly Subscription Cost</div>
+      <div class="total-amount" id="totalSpendAmount">$0.00</div>
+      <div class="total-meta">
+        <span id="totalSubsCount" class="tag tag-blue" style="font-size:10px;">0 Active Subs</span>
+      </div>
+      <div class="spend-bars" id="spendBars">
+        <!-- Dynamically generated -->
+      </div>
+    </div>
+
+    <div class="dashboard-section animate-in delay-1">
+      <div class="section-header">
+        <span class="section-title">📈 Stock Portfolio</span>
+        <span class="see-all" onclick="goToScreen('stocks')">Open Stocks</span>
+      </div>
+      <div class="card-gradient" style="display:flex;align-items:center;gap:16px;cursor:pointer;" onclick="goToScreen('stocks')">
+        <div>
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:1px;">Portfolio Value</div>
+          <div style="font-size:28px;font-weight:900;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">$24,830</div>
+          <div style="font-size:13px;font-weight:700;color:var(--success);margin-top:4px;">▲ +$412.50 today (+1.69%)</div>
+        </div>
+        <div style="margin-left:auto;">
+          <svg width="80" height="40" viewBox="0 0 80 40">
+            <polyline points="0,35 13,28 26,30 39,20 52,22 65,10 80,6" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline points="0,35 13,28 26,30 39,20 52,22 65,10 80,6 80,40 0,40" fill="url(#dg)" opacity="0.3"/>
+            <defs><linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10B981"/><stop offset="100%" stop-color="transparent"/></linearGradient></defs>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="dashboard-section animate-in delay-2">
+      <div class="section-header">
+        <span class="section-title">Your Subscriptions</span>
+        <span class="see-all" onclick="showAddSubModal()">+ Add New</span>
+      </div>
+      <div id="dashboardSubsList">
+        <!-- Dynamically populated -->
+      </div>
+    </div>
+
+    <div class="dashboard-section animate-in delay-3">
+      <div class="section-header">
+        <span class="section-title">🎯 Savings Goals</span>
+        <span class="see-all" onclick="goToScreen('goals')">See all</span>
+      </div>
+      <div class="card-gradient">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+          <span style="font-size:24px;">✈️</span>
+          <div><div style="font-size:15px;font-weight:700;">Japan Trip 2026</div><div style="font-size:12px;color:var(--text-muted);">$1,240 saved of $3,500</div></div>
+          <div style="margin-left:auto;font-size:15px;font-weight:800;color:var(--neon-blue);">35%</div>
+        </div>
+        <div class="goal-progress-wrap"><div class="goal-progress-bar" style="width:35%;background:var(--gradient);"></div></div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">Est. 7 months at current savings rate</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CANCEL ===== -->
+  <div id="screen-cancel" class="screen">
+    <div class="screen-header">
+      <div class="header-row">
+        <button class="btn btn-ghost" style="width:auto;padding:4px;" onclick="goToScreen('dashboard')">← Back</button>
+        <div class="app-logo">One-Tap Cancel</div>
+        <span style="font-size:20px;">X</span>
+      </div>
+    </div>
+    <div class="cancel-hero animate-in">
+      <h1>Stop the <span style="background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">bleed</span></h1>
+      <p>Subscriptions unused for 30+ days appear here. Cancel instantly.</p>
+    </div>
+    <div class="cancel-list" id="cancelList">
+      <!-- Dynamically populated -->
+    </div>
+  </div>
+
+  <!-- ===== AI COACH ===== -->
+  <div id="screen-coach" class="screen">
+    <div class="screen-header">
+      <div class="header-row">
+        <div class="app-logo">AI Coach</div>
+        <span class="tag tag-purple">Weekly Insights</span>
+      </div>
+    </div>
+    <div style="padding:12px 20px;">
+      <div class="coach-card animate-in">
+        <span class="coach-ai-icon">*</span>
+        <div class="coach-title">Your Spending Coach</div>
+        <div class="coach-subtitle">Personalized insights based on your data</div>
+        <div id="coachMainInsight" style="margin-top:14px;background:rgba(0,0,0,0.3);border-radius:10px;padding:12px;font-size:13px;color:var(--text-secondary);line-height:1.6;">
+          <!-- Dynamic content -->
+        </div>
+      </div>
+      <div class="section-header" style="margin-bottom:10px;">
+        <span class="section-title">Dynamic Insights</span>
+      </div>
+      <div id="insightsList">
+        <!-- Dynamically populated -->
+      </div>
+      <div class="section-header" style="margin:16px 0 10px;">
+        <span class="section-title">Money-Saving Tips</span>
+      </div>
+      <div id="savingTipsList">
+        <!-- Dynamically populated -->
+      </div>
+      <div class="section-header" style="margin:16px 0 10px;">
+        <span class="section-title">Spend by Category</span>
+      </div>
+      <div class="spend-cat" id="categoryBars">
+        <!-- Dynamically populated -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== GOALS ===== -->
+  <div id="screen-goals" class="screen">
+    <div class="screen-header">
+      <div class="header-row">
+        <div class="app-logo">🎯 Goals</div>
+        <button class="btn btn-secondary btn-sm" style="width:auto;">+ New Goal</button>
+      </div>
+    </div>
+    <div class="goals-hero animate-in" style="padding:12px 20px;">
+      <div class="card-gradient">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span style="font-size:32px;">💪</span>
+          <div><div style="font-size:18px;font-weight:800;">Total Saved</div><div style="font-size:28px;font-weight:900;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">$4,870</div></div>
+          <div style="margin-left:auto;text-align:right;"><div style="font-size:12px;color:var(--text-muted);">Monthly savings</div><div style="font-size:18px;font-weight:800;color:var(--success);">+$340</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="goal-card animate-in delay-1">
+      <div class="goal-header"><div class="goal-icon">✈️</div><div class="goal-info"><div class="goal-name">Japan Trip 2026</div><div class="goal-timeline">🗓️ December 2026 · 8 months left</div></div><div class="goal-amount"><div class="goal-current">$1,240</div><div class="goal-target">of $3,500</div></div></div>
+      <div class="goal-progress-wrap"><div class="goal-progress-bar" style="width:35%;background:var(--gradient);"></div></div>
+      <div class="goal-meta-row"><span>35% complete</span><span style="color:var(--neon-blue);font-weight:600;">$2,260 to go</span></div>
+    </div>
+    <div class="goal-card animate-in delay-2">
+      <div class="goal-header"><div class="goal-icon">💻</div><div class="goal-info"><div class="goal-name">MacBook Pro M4</div><div class="goal-timeline">🗓️ August 2026 · 4 months left</div></div><div class="goal-amount"><div class="goal-current">$1,750</div><div class="goal-target">of $2,499</div></div></div>
+      <div class="goal-progress-wrap"><div class="goal-progress-bar" style="width:70%;background:linear-gradient(90deg,#00D4FF,#0080FF);"></div></div>
+      <div class="goal-meta-row"><span>70% complete</span><span style="color:var(--neon-blue);font-weight:600;">$749 to go</span></div>
+    </div>
+    <div class="goal-card animate-in delay-3">
+      <div class="goal-header"><div class="goal-icon">🏠</div><div class="goal-info"><div class="goal-name">Emergency Fund</div><div class="goal-timeline">🗓️ Ongoing · 3 months expenses</div></div><div class="goal-amount"><div class="goal-current">$1,880</div><div class="goal-target">of $6,000</div></div></div>
+      <div class="goal-progress-wrap"><div class="goal-progress-bar" style="width:31%;background:linear-gradient(90deg,#A855F7,#7C3AED);"></div></div>
+      <div class="goal-meta-row"><span>31% complete</span><span style="color:var(--neon-purple);font-weight:600;">$4,120 to go</span></div>
+    </div>
+    <div class="goal-card animate-in delay-4">
+      <div class="goal-header"><div class="goal-icon">🎮</div><div class="goal-info"><div class="goal-name">Gaming PC Build</div><div class="goal-timeline">🗓️ June 2026 · 2 months left</div></div><div class="goal-amount"><div class="goal-current" style="color:var(--success);">$1,800</div><div class="goal-target">of $1,800</div></div></div>
+      <div class="goal-progress-wrap"><div class="goal-progress-bar" style="width:100%;background:linear-gradient(90deg,#10B981,#059669);"></div></div>
+      <div class="goal-meta-row"><span>✅ Goal Reached!</span><span style="color:var(--success);font-weight:600;">Ready to spend 🎉</span></div>
+    </div>
+  </div>
+
+  <!-- ===== STOCKS SCREEN ===== -->
+  <div id="screen-stocks" class="screen">
+    <div class="screen-header">
+      <div class="header-row">
+        <div>
+          <div class="app-logo">📈 Stocks</div>
+          <div class="header-greeting">
+            <span class="market-status"><span class="market-dot"></span> Market Open</span>
+            &nbsp;·&nbsp; <span style="color:var(--text-muted);">NYSE · NASDAQ</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn btn-secondary btn-sm" style="width:auto;" onclick="showAddStock()">+ Watch</button>
+          <div class="avatar-btn">😎</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ticker tape -->
+    <div class="ticker-wrap">
+      <div class="ticker-inner" id="tickerInner">
+        <span class="ticker-item"><span class="ticker-sym">AAPL</span><span class="ticker-price">$213.42</span><span class="ticker-chg-pos">▲1.2%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">NVDA</span><span class="ticker-price">$875.38</span><span class="ticker-chg-pos">▲3.1%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">TSLA</span><span class="ticker-price">$248.90</span><span class="ticker-chg-neg">▼0.8%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">MSFT</span><span class="ticker-price">$417.20</span><span class="ticker-chg-pos">▲0.5%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">AMZN</span><span class="ticker-price">$192.40</span><span class="ticker-chg-pos">▲2.1%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">GOOGL</span><span class="ticker-price">$178.30</span><span class="ticker-chg-neg">▼0.3%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">META</span><span class="ticker-price">$534.00</span><span class="ticker-chg-pos">▲1.8%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">AMD</span><span class="ticker-price">$162.55</span><span class="ticker-chg-neg">▼1.1%</span></span>
+        <!-- duplicate for seamless loop -->
+        <span class="ticker-item"><span class="ticker-sym">AAPL</span><span class="ticker-price">$213.42</span><span class="ticker-chg-pos">▲1.2%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">NVDA</span><span class="ticker-price">$875.38</span><span class="ticker-chg-pos">▲3.1%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">TSLA</span><span class="ticker-price">$248.90</span><span class="ticker-chg-neg">▼0.8%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">MSFT</span><span class="ticker-price">$417.20</span><span class="ticker-chg-pos">▲0.5%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">AMZN</span><span class="ticker-price">$192.40</span><span class="ticker-chg-pos">▲2.1%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">GOOGL</span><span class="ticker-price">$178.30</span><span class="ticker-chg-neg">▼0.3%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">META</span><span class="ticker-price">$534.00</span><span class="ticker-chg-pos">▲1.8%</span></span>
+        <span class="ticker-item"><span class="ticker-sym">AMD</span><span class="ticker-price">$162.55</span><span class="ticker-chg-neg">▼1.1%</span></span>
+      </div>
+    </div>
+
+    <!-- Portfolio summary -->
+    <div class="stocks-portfolio-card animate-in">
+      <div class="portfolio-label">Total Portfolio Value</div>
+      <div class="portfolio-value" id="portfolioValue">$24,830.00</div>
+      <div class="portfolio-meta-row">
+        <span class="portfolio-gain gain-positive" id="portfolioGain">▲ +$412.50 today (+1.69%)</span>
+        <span class="tag tag-success">6 Positions</span>
+      </div>
+    </div>
+
+    <!-- Portfolio stat cards -->
+    <div class="portfolio-stats animate-in delay-1">
+      <div class="port-stat-card">
+        <div class="port-stat-label">💰 Total Invested</div>
+        <div class="port-stat-value" style="color:var(--neon-blue);">$21,450</div>
+      </div>
+      <div class="port-stat-card">
+        <div class="port-stat-label">📊 Total Return</div>
+        <div class="port-stat-value" style="color:var(--success);">+$3,380</div>
+      </div>
+      <div class="port-stat-card">
+        <div class="port-stat-label">🏆 Best Pick</div>
+        <div class="port-stat-value" style="color:var(--success);">NVDA +38%</div>
+      </div>
+      <div class="port-stat-card">
+        <div class="port-stat-label">⚠️ Worst Pick</div>
+        <div class="port-stat-value" style="color:var(--danger);">TSLA -4.2%</div>
+      </div>
+    </div>
+
+    <!-- Search -->
+    <div class="stock-search-wrap animate-in delay-2">
+      <span class="stock-search-icon">🔍</span>
+      <input class="stock-search-input" placeholder="Search stocks, ETFs, crypto…" id="stockSearch" oninput="filterStocks(this.value)" />
+    </div>
+
+    <!-- Filter tabs -->
+    <div class="stock-filter-tabs animate-in delay-2" id="filterTabs">
+      <button class="stock-tab active" onclick="setFilter('all',this)">All</button>
+      <button class="stock-tab" onclick="setFilter('watchlist',this)">Watchlist</button>
+      <button class="stock-tab" onclick="setFilter('holdings',this)">Holdings</button>
+      <button class="stock-tab" onclick="setFilter('gainers',this)">Top Gainers</button>
+      <button class="stock-tab" onclick="setFilter('losers',this)">Losers</button>
+    </div>
+
+    <!-- Watchlist -->
+    <div class="watchlist-section" id="watchlistSection">
+      <!-- Dynamically populated -->
+    </div>
+  </div>
+
+  <!-- ===== PAYWALL ===== -->
+  <div id="screen-paywall" class="screen">
+    <div class="paywall-bg"></div>
+    <div class="paywall-content">
+      <div style="text-align:center;" class="animate-in">
+        <div style="font-size:48px;margin-bottom:8px;animation:float 3s ease-in-out infinite;">⚡</div>
+        <div class="paywall-title">Go <span>Premium.</span><br/>Track smarter.</div>
+        <div style="font-size:14px;color:var(--text-muted);margin-top:8px;">Join 800K+ users saving $100+/month</div>
+      </div>
+      <div class="plan-toggle animate-in delay-1" id="planToggle">
+        <button class="plan-toggle-btn active" id="btn-monthly" onclick="setPlan('monthly')">Monthly</button>
+        <button class="plan-toggle-btn" id="btn-annual" onclick="setPlan('annual')">Annual <span class="save-tag">SAVE 22%</span></button>
+        <button class="plan-toggle-btn" id="btn-lifetime" onclick="setPlan('lifetime')">Lifetime</button>
+      </div>
+      <div class="price-display animate-in delay-2">
+        <div class="price-main" id="priceMain">$7.99</div>
+        <div class="price-period" id="pricePeriod">per month · 7-day free trial</div>
+        <div class="price-original" id="priceOriginal" style="display:none;"></div>
+      </div>
+      <div class="features-list animate-in delay-3">
+        <div class="feature-row"><div class="feature-check">✓</div><span>Smart subscription detection (unlimited)</span></div>
+        <div class="feature-row"><div class="feature-check">✓</div><span>One-tap cancel for any service</span></div>
+        <div class="feature-row"><div class="feature-check">✓</div><span>AI Spending Coach — weekly insights</span></div>
+        <div class="feature-row"><div class="feature-check">✓</div><span>Stock watchlist &amp; live price alerts</span></div>
+        <div class="feature-row"><div class="feature-check">✓</div><span>Unlimited savings goals &amp; trackers</span></div>
+        <div class="feature-row"><div class="feature-check">✓</div><span>Bank-level encryption + biometric login</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;" class="animate-in delay-4">
+<button class="btn btn-primary" id="ctaBtn" onclick="openPaymentLink()">Upgrade to Pro</button>
+        <div style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:8px;line-height:1.4;">Payments are handled securely via USDC on Solana. Please ensure you have a compatible wallet.</div>
+      </div>
+      <div class="plan-cards animate-in delay-5">
+        <div style="font-size:12px;color:var(--text-muted);text-align:center;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.5px;">Or choose a plan directly</div>
+<div class="plan-card selected" id="plan-monthly" onclick="openPaymentLink()">
+          <div class="plan-card-left"><div class="plan-card-name">Monthly</div><div class="plan-card-desc">Flexible, cancel anytime</div></div>
+          <div class="plan-card-right"><div class="plan-card-price">$7.99</div><div class="plan-card-sub">per month</div></div>
+        </div>
+        <div class="plan-card popular" id="plan-annual" onclick="openPaymentLink()">
+          <div class="plan-card-left"><div class="popular-pill">MOST POPULAR</div><div class="plan-card-name">Annual</div><div class="plan-card-desc">$74.99/yr · only $6.25/mo</div></div>
+          <div class="plan-card-right"><div class="plan-card-price" style="color:var(--neon-purple);">$74.99</div><div class="plan-card-sub">per year · save 22%</div></div>
+        </div>
+        <div class="plan-card" id="plan-lifetime" onclick="openPaymentLink()">
+          <div class="plan-card-left"><div class="plan-card-name">Lifetime Access</div><div class="plan-card-desc">Pay once · own forever</div></div>
+          <div class="plan-card-right"><div class="plan-card-price" style="background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">$149.99</div><div class="plan-card-sub">one-time</div></div>
+        </div>
+      </div>
+      <div style="text-align:center;">
+        <button class="btn btn-ghost" onclick="goToScreen('login')">← Back to Login</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== BOTTOM NAV ===== -->
+  <nav class="bottom-nav" id="bottomNav">
+    <div class="nav-item active" id="nav-dashboard" onclick="goToScreen('dashboard')">
+      <div class="nav-icon">🏠</div>
+      <div class="nav-label">Home</div>
+    </div>
+    <div class="nav-item" id="nav-stocks" onclick="goToScreen('stocks')">
+      <div class="nav-icon">���</div>
+      <div class="nav-label">Stocks</div>
+    </div>
+    <div class="nav-item" id="nav-cancel" onclick="goToScreen('cancel')" style="position:relative;">
+      <div class="nav-icon">✕</div>
+      <div class="nav-label">Cancel</div>
+      <span class="premium-lock-badge">👑</span>
+    </div>
+    <div class="nav-item" id="nav-coach" onclick="goToScreen('coach')" style="position:relative;">
+      <div class="nav-icon">🤖</div>
+      <div class="nav-label">AI Coach</div>
+      <span class="premium-lock-badge">👑</span>
+    </div>
+    <div class="nav-item" id="nav-goals" onclick="goToScreen('goals')">
+      <div class="nav-icon">🎯</div>
+      <div class="nav-label">Goals</div>
+    </div>
+  </nav>
+
+  <!-- ===== CANCEL MODAL ===== -->
+  <div class="modal-overlay" id="cancelModal">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div id="cancelModalContent">
+        <div style="text-align:center;margin-bottom:20px;">
+          <div style="font-size:44px;margin-bottom:10px;">🗑️</div>
+          <div style="font-size:20px;font-weight:800;" id="cancelModalTitle">Cancel HBO Max?</div>
+          <div style="font-size:14px;color:var(--text-muted);margin-top:6px;" id="cancelModalSub">This will save you $15.99/month</div>
+        </div>
+        <div style="background:var(--bg-card);border-radius:var(--radius-sm);padding:14px;margin-bottom:18px;">
+          <div style="font-size:13px;color:var(--text-muted);margin-bottom:6px;">What happens next:</div>
+          <div style="font-size:13px;display:flex;gap:8px;margin-bottom:6px;"><span>✅</span><span>We submit your cancellation request immediately</span></div>
+          <div style="font-size:13px;display:flex;gap:8px;margin-bottom:6px;"><span>✅</span><span>Access continues until your billing period ends</span></div>
+          <div style="font-size:13px;display:flex;gap:8px;"><span>✅</span><span>We'll confirm when cancellation is processed</span></div>
+        </div>
+        <button class="btn-cancel" id="confirmCancelBtn" onclick="confirmCancel()">✕ Yes, Cancel Now — Save <span id="modalSaveAmount">$15.99/mo</span></button>
+        <button class="btn btn-ghost" style="margin-top:8px;" onclick="closeModal('cancelModal')">Keep Subscription</button>
+      </div>
+      <div class="cancel-success" id="cancelSuccess">
+        <span class="success-icon">🎉</span>
+        <div style="font-size:22px;font-weight:800;margin-bottom:8px;">Cancellation Submitted!</div>
+        <div style="font-size:14px;color:var(--text-muted);margin-bottom:20px;">You'll save <strong id="successSave" style="color:var(--neon-blue);">$15.99/mo</strong> starting next billing cycle.</div>
+        <button class="btn btn-primary" onclick="closeModal('cancelModal')">✅ Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== STOCK DETAIL MODAL ===== -->
+  <div class="modal-overlay" id="stockModal">
+    <div class="modal-sheet">
+      <div class="stock-detail-handle"></div>
+      <div class="detail-header">
+        <div>
+          <div class="detail-sym" id="detailSym">AAPL</div>
+          <div class="detail-name" id="detailName">Apple Inc.</div>
+        </div>
+        <div class="detail-price-block">
+          <div class="detail-price" id="detailPrice" style="color:var(--neon-blue);">$213.42</div>
+          <div class="detail-chg" id="detailChg" style="color:var(--success);">▲ +$2.52 (+1.20%)</div>
+        </div>
+      </div>
+
+      <!-- Detail range tabs -->
+      <div class="detail-range-tabs">
+        <button class="drange-btn active" onclick="setDetailRange(this,'1D')">1D</button>
+        <button class="drange-btn" onclick="setDetailRange(this,'1W')">1W</button>
+        <button class="drange-btn" onclick="setDetailRange(this,'1M')">1M</button>
+        <button class="drange-btn" onclick="setDetailRange(this,'3M')">3M</button>
+        <button class="drange-btn" onclick="setDetailRange(this,'1Y')">1Y</button>
+      </div>
+
+      <!-- Big chart -->
+      <div class="detail-chart-wrap">
+        <svg id="detailChart" width="100%" height="130" viewBox="0 0 340 130" preserveAspectRatio="none"></svg>
+      </div>
+
+      <!-- Stats grid -->
+      <div class="detail-stats-grid" id="detailStatsGrid">
+        <div class="detail-stat"><div class="detail-stat-label">Open</div><div class="detail-stat-value" id="ds-open">$210.90</div></div>
+        <div class="detail-stat"><div class="detail-stat-label">High</div><div class="detail-stat-value" style="color:var(--success);" id="ds-high">$214.80</div></div>
+        <div class="detail-stat"><div class="detail-stat-label">Low</div><div class="detail-stat-value" style="color:var(--danger);" id="ds-low">$209.40</div></div>
+        <div class="detail-stat"><div class="detail-stat-label">Mkt Cap</div><div class="detail-stat-value" id="ds-mkt">$3.28T</div></div>
+        <div class="detail-stat"><div class="detail-stat-label">52W High</div><div class="detail-stat-value" id="ds-52h">$237.23</div></div>
+        <div class="detail-stat"><div class="detail-stat-label">52W Low</div><div class="detail-stat-value" id="ds-52l">$164.08</div></div>
+        <div class="detail-stat"><div class="detail-stat-label">Volume</div><div class="detail-stat-value" id="ds-vol">48.2M</div></div>
+        <div class="detail-stat"><div class="detail-stat-label">P/E Ratio</div><div class="detail-stat-value" id="ds-pe">34.2x</div></div>
+      </div>
+
+      <!-- Price alert -->
+      <div class="alert-toggle-row">
+        <div>
+          <div class="alert-toggle-label">🔔 Price Alert</div>
+          <div class="alert-toggle-sub" id="alertSubText">Notify when AAPL moves ±5%</div>
+        </div>
+        <div class="toggle-switch" id="alertToggle" onclick="toggleAlert()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+
+      <!-- Buy/Sell -->
+      <div class="buy-sell-row">
+        <button class="btn-buy" onclick="tradeAction('buy')">📈 Buy</button>
+        <button class="btn-sell" onclick="tradeAction('sell')">📉 Sell</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ADD STOCK MODAL ===== -->
+  <div class="modal-overlay" id="addStockModal">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div style="font-size:20px;font-weight:800;margin-bottom:14px;">➕ Add to Watchlist</div>
+      <div style="position:relative;margin-bottom:14px;">
+        <span style="position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:15px;">🔍</span>
+        <input class="stock-search-input" placeholder="Search by ticker or name…" id="addStockInput" style="padding-left:40px;" />
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">Popular</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;">
+        <button class="stock-tab" onclick="quickAdd('GOOGL')">GOOGL</button>
+        <button class="stock-tab" onclick="quickAdd('BRK.B')">BRK.B</button>
+        <button class="stock-tab" onclick="quickAdd('QQQ')">QQQ</button>
+        <button class="stock-tab" onclick="quickAdd('COIN')">COIN</button>
+        <button class="stock-tab" onclick="quickAdd('PLTR')">PLTR</button>
+        <button class="stock-tab" onclick="quickAdd('NFLX')">NFLX</button>
+        <button class="stock-tab" onclick="quickAdd('DIS')">DIS</button>
+        <button class="stock-tab" onclick="quickAdd('V')">V</button>
+      </div>
+      <button class="btn btn-primary" onclick="closeModal('addStockModal')">✓ Done</button>
+    </div>
+  </div>
+
+  <!-- ===== ADD SUBSCRIPTION MODAL ===== -->
+  <div class="modal-overlay" id="addSubModal">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title">Add Subscription</div>
+        <div class="modal-subtitle">Track a new recurring expense</div>
+      </div>
+      <div class="form-row">
+        <label class="form-label">Service Name</label>
+        <input type="text" class="form-input-full" id="subName" placeholder="e.g. Netflix, Spotify, Adobe..." />
+      </div>
+      <div class="form-row">
+        <label class="form-label">Monthly Price ($)</label>
+        <input type="number" step="0.01" class="form-input-full" id="subPrice" placeholder="9.99" />
+      </div>
+      <div class="form-row">
+        <label class="form-label">Category</label>
+        <select class="form-select" id="subCategory">
+          <option value="Streaming">Streaming</option>
+          <option value="Music">Music</option>
+          <option value="Gaming">Gaming</option>
+          <option value="Creative">Creative</option>
+          <option value="Fitness">Fitness</option>
+          <option value="News">News</option>
+          <option value="Tools">Tools</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="form-label">Last Used Date</label>
+        <input type="date" class="form-input-full" id="subLastUsed" />
+      </div>
+      <button class="btn btn-primary" onclick="saveSubscription()">Add Subscription</button>
+      <button class="btn btn-ghost" onclick="closeModal('addSubModal')">Cancel</button>
+    </div>
+  </div>
+
+  <!-- ===== PREMIUM GATE MODAL ===== -->
+  <div class="modal-overlay" id="premiumGateModal">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="premium-gate-content">
+        <span class="premium-gate-icon">👑</span>
+        <div class="premium-gate-title">Premium Feature</div>
+        <div class="premium-gate-subtitle">
+          <strong id="premiumGateFeature">This feature</strong> is available exclusively for SubsTrack Pro members.
+        </div>
+        <div class="premium-features-mini">
+          <div class="premium-feature-item"><span class="premium-feature-check">✓</span> AI Spending Coach with weekly insights</div>
+          <div class="premium-feature-item"><span class="premium-feature-check">✓</span> One-tap auto-cancel for any subscription</div>
+          <div class="premium-feature-item"><span class="premium-feature-check">✓</span> Economic tips & money-saving alerts</div>
+          <div class="premium-feature-item"><span class="premium-feature-check">✓</span> Unlimited subscription tracking</div>
+        </div>
+        <button class="btn btn-primary" onclick="openPaymentLink()">👑 Upgrade to Premium</button>
+        <button class="btn btn-ghost" style="margin-top:8px;" onclick="closePremiumGate()">Maybe Later</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================== LOCALSTORAGE DATA LAYER =====================
+const STORAGE_KEYS = {
+  SUBSCRIPTIONS: 'substrack_subscriptions',
+  STOCKS: 'substrack_stocks',
+  PREMIUM: 'substrack_premium'
+};
+
+// Get data from localStorage
+function getData(key) {
+  try {
+    const data = localStorage.getItem(key);
+    return data ? JSON.parse(data) : null;
+  } catch(e) { return null; }
+}
+
+// Save data to localStorage  
+function saveData(key, data) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch(e) { console.error('Failed to save:', e); }
+}
+
+// Category icons and colors
+const categoryConfig = {
+  'Streaming': { icon: 'TV', color: 'rgba(168,85,247,0.15)' },
+  'Music': { icon: 'M', color: 'rgba(30,215,96,0.15)' },
+  'Gaming': { icon: 'G', color: 'rgba(0,212,255,0.15)' },
+  'Creative': { icon: 'C', color: 'rgba(255,0,0,0.15)' },
+  'Fitness': { icon: 'F', color: 'rgba(16,185,129,0.15)' },
+  'News': { icon: 'N', color: 'rgba(0,212,255,0.15)' },
+  'Tools': { icon: 'T', color: 'rgba(245,158,11,0.15)' },
+  'Other': { icon: 'O', color: 'rgba(128,128,128,0.15)' }
+};
+
+// ===================== PREMIUM STATE =====================
+let isPremium = getData(STORAGE_KEYS.PREMIUM) || false;
+const premiumScreens = ['cancel', 'coach'];
+
+// ===================== NAVIGATION =====================
+const allScreens = ['login','dashboard','cancel','coach','goals','stocks','paywall'];
+const navScreens = ['dashboard','stocks','cancel','coach','goals'];
+
+function goToScreen(name) {
+  if (premiumScreens.includes(name) && !isPremium) {
+    showPremiumGate(name);
+    return;
+  }
+  
+  allScreens.forEach(s => {
+    document.getElementById('screen-'+s).classList.remove('active');
+  });
+  document.getElementById('screen-'+name).classList.add('active');
+  const nav = document.getElementById('bottomNav');
+  if (name === 'login' || name === 'paywall') {
+    nav.style.display = 'none';
+  } else {
+    nav.style.display = 'flex';
+    navScreens.forEach(s => document.getElementById('nav-'+s)?.classList.remove('active'));
+    document.getElementById('nav-'+name)?.classList.add('active');
+  }
+  document.getElementById('screen-'+name).scrollTop = 0;
+  
+  // Refresh dynamic content
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'cancel') renderCancelScreen();
+  if (name === 'coach') renderCoachScreen();
+  if (name === 'stocks') { renderStocksScreen(); initSparklines(); }
+}
+
+function showPremiumGate(attemptedScreen) {
+  const featureNames = { 'cancel': 'Auto-Cancel Subscriptions', 'coach': 'AI Coach & Economic Tips' };
+  document.getElementById('premiumGateFeature').textContent = featureNames[attemptedScreen] || 'This feature';
+  document.getElementById('premiumGateModal').classList.add('open');
+}
+
+function closePremiumGate() { document.getElementById('premiumGateModal').classList.remove('open'); }
+function upgradeToPremium() { closePremiumGate(); goToScreen('paywall'); }
+
+document.getElementById('bottomNav').style.display = 'none';
+
+// ===================== SUBSCRIPTIONS MANAGEMENT =====================
+function getSubscriptions() {
+  return getData(STORAGE_KEYS.SUBSCRIPTIONS) || [];
+}
+
+function saveSubscriptions(subs) {
+  saveData(STORAGE_KEYS.SUBSCRIPTIONS, subs);
+}
+
+function addSubscription(sub) {
+  const subs = getSubscriptions();
+  sub.id = Date.now().toString();
+  subs.push(sub);
+  saveSubscriptions(subs);
+  return sub;
+}
+
+function removeSubscription(id) {
+  const subs = getSubscriptions().filter(s => s.id !== id);
+  saveSubscriptions(subs);
+}
+
+function getDaysSinceLastUsed(lastUsed) {
+  if (!lastUsed) return 0;
+  const last = new Date(lastUsed);
+  const now = new Date();
+  return Math.floor((now - last) / (1000 * 60 * 60 * 24));
+}
+
+function isUnused(sub) {
+  return getDaysSinceLastUsed(sub.lastUsed) >= 30;
+}
+
+// ===================== ADD SUBSCRIPTION MODAL =====================
+function showAddSubModal() {
+  document.getElementById('subName').value = '';
+  document.getElementById('subPrice').value = '';
+  document.getElementById('subCategory').value = 'Streaming';
+  document.getElementById('subLastUsed').value = new Date().toISOString().split('T')[0];
+  document.getElementById('addSubModal').classList.add('open');
+}
+
+function saveSubscription() {
+  const name = document.getElementById('subName').value.trim();
+  const price = parseFloat(document.getElementById('subPrice').value);
+  const category = document.getElementById('subCategory').value;
+  const lastUsed = document.getElementById('subLastUsed').value;
+  
+  if (!name || isNaN(price) || price <= 0) {
+    alert('Please fill in all fields correctly.');
+    return;
+  }
+  
+  addSubscription({ name, price, category, lastUsed });
+  closeModal('addSubModal');
+  renderDashboard();
+}
+
+// ===================== RENDER DASHBOARD =====================
+function renderDashboard() {
+  const subs = getSubscriptions();
+  const total = subs.reduce((sum, s) => sum + s.price, 0);
+  
+  // Update total spend
+  document.getElementById('totalSpendAmount').textContent = '$' + total.toFixed(2);
+  document.getElementById('totalSubsCount').textContent = subs.length + ' Active Subs';
+  
+  // Render spend bars (simple visualization)
+  const barsHtml = ['Nov','Dec','Jan','Feb','Mar','Apr'].map((month, i) => {
+    const height = i === 5 ? Math.max(20, total / 5) : Math.random() * 40 + 10;
+    const bg = i === 5 ? 'var(--gradient)' : 'linear-gradient(180deg,#00D4FF,#0080FF)';
+    const labelStyle = i === 5 ? 'color:var(--neon-blue);font-weight:700;' : '';
+    return `<div class="bar-wrap"><div class="bar" style="height:${height}px;background:${bg};"></div><div class="bar-label" style="${labelStyle}">${month}</div></div>`;
+  }).join('');
+  document.getElementById('spendBars').innerHTML = barsHtml;
+  
+  // Render subscription list
+  const listEl = document.getElementById('dashboardSubsList');
+  if (subs.length === 0) {
+    listEl.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state-icon">+</div>
+        <div class="empty-state-title">No subscriptions yet</div>
+        <div class="empty-state-desc">Start tracking your recurring expenses to get insights and save money.</div>
+        <button class="btn btn-primary" style="width:auto;" onclick="showAddSubModal()">Add Your First Subscription</button>
+      </div>
+    `;
+  } else {
+    listEl.innerHTML = subs.slice(0, 3).map(sub => {
+      const cat = categoryConfig[sub.category] || categoryConfig['Other'];
+      const unused = isUnused(sub);
+      return `
+        <div class="sub-card" onclick="goToScreen('cancel')">
+          <div class="sub-icon" style="background:${cat.color};">${cat.icon}</div>
+          <div class="sub-info">
+            <div class="sub-name">${sub.name}${unused ? ' <span style="color:var(--danger);font-size:11px;">UNUSED</span>' : ''}</div>
+            <div class="sub-meta">${sub.category}</div>
+          </div>
+          <div class="sub-price">
+            <div class="sub-amount">$${sub.price.toFixed(2)}</div>
+            <div class="sub-freq">/month</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    
+    if (subs.length > 3) {
+      listEl.innerHTML += `<div style="text-align:center;margin-top:8px;"><span class="see-all" onclick="goToScreen('cancel')">View all ${subs.length} subscriptions</span></div>`;
+    }
+  }
+}
+
+// ===================== RENDER CANCEL SCREEN =====================
+let curCancelId = '', curCancelName = '', curCancelPrice = '';
+
+function renderCancelScreen() {
+  const subs = getSubscriptions();
+  const listEl = document.getElementById('cancelList');
+  
+  // Sort: unused first, then by days since last used
+  const sorted = [...subs].sort((a, b) => {
+    const aUnused = isUnused(a);
+    const bUnused = isUnused(b);
+    if (aUnused && !bUnused) return -1;
+    if (!aUnused && bUnused) return 1;
+    return getDaysSinceLastUsed(b.lastUsed) - getDaysSinceLastUsed(a.lastUsed);
+  });
+  
+  if (sorted.length === 0) {
+    listEl.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state-icon">*</div>
+        <div class="empty-state-title">All clear!</div>
+        <div class="empty-state-desc">Add subscriptions on the Dashboard to start tracking usage and find savings.</div>
+        <button class="btn btn-secondary" style="width:auto;" onclick="goToScreen('dashboard')">Go to Dashboard</button>
+      </div>
+    `;
+    return;
+  }
+  
+  listEl.innerHTML = sorted.map((sub, i) => {
+    const cat = categoryConfig[sub.category] || categoryConfig['Other'];
+    const days = getDaysSinceLastUsed(sub.lastUsed);
+    const unused = days >= 30;
+    const yearlyWaste = (sub.price * 12).toFixed(2);
+    
+    return `
+      <div class="cancel-card animate-in delay-${Math.min(i+1, 5)}" id="card-${sub.id}">
+        <div class="cancel-card-top">
+          <div class="sub-icon" style="background:${cat.color};">${cat.icon}</div>
+          <div class="cancel-card-info">
+            <div class="cancel-service-name">${sub.name}</div>
+            <div class="cancel-service-detail">Last used ${days} days ago - ${sub.category}</div>
+          </div>
+          <div class="cancel-card-price">
+            <div class="cancel-price-val">$${sub.price.toFixed(2)}</div>
+            <div class="cancel-price-yr">$${yearlyWaste}/yr</div>
+          </div>
+        </div>
+        ${unused ? `<div class="unused-badge">UNUSED - STOP THE BLEED (${days} days)</div>` : `<div class="waste-badge">Last used ${days} days ago</div>`}
+        <button class="btn-cancel" onclick="cancelSub('${sub.id}','${sub.name}','$${sub.price.toFixed(2)}')">X Cancel ${sub.name} Instantly</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function cancelSub(id, name, price) {
+  curCancelId = id; curCancelName = name; curCancelPrice = price;
+  document.getElementById('cancelModalTitle').textContent = 'Cancel ' + name + '?';
+  document.getElementById('cancelModalSub').textContent = 'This will save you ' + price + '/month';
+  document.getElementById('modalSaveAmount').textContent = price + '/mo';
+  document.getElementById('cancelModalContent').style.display = 'block';
+  document.getElementById('cancelSuccess').classList.remove('show');
+  document.getElementById('cancelModal').classList.add('open');
+}
+
+function confirmCancel() {
+  // Actually remove from localStorage
+  removeSubscription(curCancelId);
+  
+  document.getElementById('cancelModalContent').style.display = 'none';
+  document.getElementById('successSave').textContent = curCancelPrice + '/mo';
+  document.getElementById('cancelSuccess').classList.add('show');
+  
+  setTimeout(() => {
+    const card = document.getElementById('card-' + curCancelId);
+    if (card) {
+      card.style.transition = 'all 0.4s ease';
+      card.style.opacity = '0';
+      card.style.transform = 'translateX(-20px)';
+      setTimeout(() => {
+        card.remove();
+        renderDashboard(); // Update dashboard totals
+      }, 400);
+    }
+  }, 500);
+}
+
+// ===================== RENDER AI COACH SCREEN =====================
+function renderCoachScreen() {
+  const subs = getSubscriptions();
+  const total = subs.reduce((sum, s) => sum + s.price, 0);
+  const unusedSubs = subs.filter(s => isUnused(s));
+  const unusedTotal = unusedSubs.reduce((sum, s) => sum + s.price, 0);
+  
+  // Main insight
+  const mainInsightEl = document.getElementById('coachMainInsight');
+  if (subs.length === 0) {
+    mainInsightEl.innerHTML = '"Add some subscriptions to get personalized insights! I will analyze your spending patterns and help you save money."';
+  } else if (unusedSubs.length > 0) {
+    mainInsightEl.innerHTML = `"I found <strong style="color:var(--danger);">${unusedSubs.length} subscription${unusedSubs.length > 1 ? 's' : ''}</strong> you have not used in 30+ days. Cancelling ${unusedSubs.length > 1 ? 'them' : 'it'} would save you <strong style="color:var(--neon-blue);">$${unusedTotal.toFixed(2)}/month</strong> immediately!"`;
+  } else {
+    mainInsightEl.innerHTML = '"Great job! All your subscriptions are being used regularly. Keep monitoring your spending to stay on track."';
+  }
+  
+  // Dynamic insights
+  const insightsEl = document.getElementById('insightsList');
+  const insights = [];
+  
+  // Spending by category analysis
+  const byCategory = {};
+  subs.forEach(s => {
+    byCategory[s.category] = (byCategory[s.category] || 0) + s.price;
+  });
+  
+  const topCategory = Object.entries(byCategory).sort((a, b) => b[1] - a[1])[0];
+  if (topCategory && total > 0) {
+    const percent = ((topCategory[1] / total) * 100).toFixed(0);
+    insights.push({
+      icon: categoryConfig[topCategory[0]]?.icon || 'C',
+      iconBg: 'rgba(168,85,247,0.15)',
+      title: 'Top Spending Category',
+      desc: `You are spending ${percent}% of your budget on ${topCategory[0]} ($${topCategory[1].toFixed(2)}/mo).`,
+      delta: percent > 40 ? 'Consider diversifying your subscriptions' : 'Healthy balance',
+      deltaClass: percent > 40 ? 'delta-up' : 'delta-down'
+    });
+  }
+  
+  // Unused subscription insight
+  if (unusedSubs.length > 0) {
+    const topUnused = unusedSubs.sort((a, b) => b.price - a.price)[0];
+    insights.push({
+      icon: 'X',
+      iconBg: 'rgba(239,68,68,0.15)',
+      title: 'Immediate Savings Available',
+      desc: `Cancelling your ${topUnused.name} subscription will save you $${topUnused.price.toFixed(2)} immediately.`,
+      delta: `Save $${(topUnused.price * 12).toFixed(2)}/year`,
+      deltaClass: 'delta-down'
+    });
+  }
+  
+  insightsEl.innerHTML = insights.length > 0 ? insights.map((ins, i) => `
+    <div class="insight-card animate-in delay-${i+1}">
+      <div class="insight-icon-wrap" style="background:${ins.iconBg};">${ins.icon}</div>
+      <div class="insight-text">
+        <div class="insight-title">${ins.title}</div>
+        <div class="insight-desc">${ins.desc}</div>
+        <div class="insight-delta ${ins.deltaClass}">${ins.delta}</div>
+      </div>
+    </div>
+  `).join('') : '<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:20px;">Add subscriptions to get personalized insights.</div>';
+  
+  // Money saving tips (always show these 3)
+  const tipsEl = document.getElementById('savingTipsList');
+  const tips = [
+    { icon: '1', iconBg: 'rgba(245,158,11,0.15)', title: 'Switch to Annual Plans', desc: 'Most services offer 15-25% discounts for annual billing. Check if your monthly subscriptions have annual options.', delta: 'Typical savings: 20%', deltaClass: '' },
+    { icon: '2', iconBg: 'rgba(16,185,129,0.15)', title: 'Check for Student/Family Discounts', desc: 'Many services offer student discounts (up to 50% off) or family plans that can be split with others.', delta: 'Potential savings: 30-50%', deltaClass: '' },
+    { icon: '3', iconBg: 'rgba(0,212,255,0.15)', title: 'Apply the 48-Hour Rule', desc: 'Before subscribing to anything new, wait 48 hours. This prevents impulse purchases and reduces subscription creep.', delta: 'Prevents unnecessary spending', deltaClass: '' }
+  ];
+  
+  tipsEl.innerHTML = tips.map((tip, i) => `
+    <div class="insight-card animate-in delay-${i+1}">
+      <div class="insight-icon-wrap" style="background:${tip.iconBg};">${tip.icon}</div>
+      <div class="insight-text">
+        <div class="insight-title">${tip.title}</div>
+        <div class="insight-desc">${tip.desc}</div>
+        <div class="insight-delta" style="color:var(--warning);">${tip.delta}</div>
+      </div>
+    </div>
+  `).join('');
+  
+  // Category bars
+  const categoryBarsEl = document.getElementById('categoryBars');
+  const maxCat = Math.max(...Object.values(byCategory), 1);
+  const catColors = {
+    'Streaming': 'linear-gradient(90deg,#7C3AED,#A855F7)',
+    'Music': 'linear-gradient(90deg,#1DB954,#1ED760)',
+    'Gaming': 'linear-gradient(90deg,#2563EB,#00D4FF)',
+    'Creative': 'linear-gradient(90deg,#DB2777,#F97316)',
+    'Fitness': 'linear-gradient(90deg,#059669,#10B981)',
+    'News': 'linear-gradient(90deg,#0284C7,#38BDF8)',
+    'Tools': 'linear-gradient(90deg,#F59E0B,#FBBF24)',
+    'Other': 'linear-gradient(90deg,#6B7280,#9CA3AF)'
+  };
+  
+  if (Object.keys(byCategory).length > 0) {
+    categoryBarsEl.innerHTML = Object.entries(byCategory).map(([cat, amount]) => {
+      const width = (amount / maxCat) * 100;
+      const icon = categoryConfig[cat]?.icon || 'O';
+      return `<div class="cat-row"><div class="cat-label">${icon} ${cat}</div><div class="cat-bar-wrap"><div class="cat-bar" style="width:${width}%;background:${catColors[cat] || catColors['Other']};"></div></div><div class="cat-amount">$${amount.toFixed(0)}</div></div>`;
+    }).join('');
+  } else {
+    categoryBarsEl.innerHTML = '<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:10px;">No data yet</div>';
+  }
+}
+
+// ===================== STOCKS MANAGEMENT =====================
+function getWatchlist() {
+  return getData(STORAGE_KEYS.STOCKS) || ['AAPL', 'NVDA', 'TSLA', 'MSFT'];
+}
+
+function saveWatchlist(stocks) {
+  saveData(STORAGE_KEYS.STOCKS, stocks);
+}
+
+function addToWatchlist(symbol) {
+  const watchlist = getWatchlist();
+  if (!watchlist.includes(symbol.toUpperCase())) {
+    watchlist.push(symbol.toUpperCase());
+    saveWatchlist(watchlist);
+  }
+}
+
+function removeFromWatchlist(symbol) {
+  const watchlist = getWatchlist().filter(s => s !== symbol.toUpperCase());
+  saveWatchlist(watchlist);
+}
+
+// Stock data (simulated)
+const allStockData = {
+  AAPL: { name:'Apple Inc.', price:213.42, chg:+1.20, chgAbs:+2.52, positive:true, sparkUp:[28,26,30,27,31,29,32,30,33,31,34,32,35] },
+  NVDA: { name:'NVIDIA Corp.', price:875.38, chg:+3.10, chgAbs:+26.34, positive:true, sparkUp:[18,20,19,22,21,24,23,26,25,28,27,30,32] },
+  TSLA: { name:'Tesla Inc.', price:248.90, chg:-0.80, chgAbs:-2.01, positive:false, sparkDown:[30,28,31,27,29,26,28,25,27,24,26,23,25] },
+  MSFT: { name:'Microsoft Corp.', price:417.20, chg:+0.50, chgAbs:+2.07, positive:true, sparkUp:[26,27,26,28,27,29,28,30,29,31,30,32,31] },
+  AMZN: { name:'Amazon.com Inc.', price:192.40, chg:+2.10, chgAbs:+3.96, positive:true, sparkUp:[22,24,23,26,25,27,26,28,27,29,28,30,32] },
+  META: { name:'Meta Platforms', price:534.00, chg:+1.80, chgAbs:+9.43, positive:true, sparkUp:[20,22,21,24,23,26,25,28,27,29,28,31,30] },
+  AMD: { name:'Adv. Micro Devices', price:162.55, chg:-1.10, chgAbs:-1.81, positive:false, sparkDown:[32,30,31,28,30,27,29,26,28,25,27,24,26] },
+  GOOGL: { name:'Alphabet Inc.', price:178.30, chg:-0.30, chgAbs:-0.54, positive:false, sparkDown:[30,29,31,28,30,27,29,26,28,25,27,24,26] },
+  SPY: { name:'S&P 500 ETF', price:527.80, chg:+0.90, chgAbs:+4.72, positive:true, sparkUp:[24,26,25,27,26,28,27,29,28,30,29,31,30] },
+  QQQ: { name:'Nasdaq 100 ETF', price:445.20, chg:+1.50, chgAbs:+6.58, positive:true, sparkUp:[22,24,23,26,25,27,26,28,27,29,28,31,32] }
+};
+
+let currentFilter = 'all';
+let currentDetailStock = 'AAPL';
+
+function renderStocksScreen() {
+  const watchlist = getWatchlist();
+  const listEl = document.getElementById('watchlistSection');
+  
+  if (watchlist.length === 0) {
+    listEl.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state-icon">$</div>
+        <div class="empty-state-title">No stocks in watchlist</div>
+        <div class="empty-state-desc">Add stocks to track their prices and get alerts.</div>
+        <button class="btn btn-primary" style="width:auto;" onclick="showAddStock()">Add Your First Stock</button>
+      </div>
+    `;
+    return;
+  }
+  
+  listEl.innerHTML = watchlist.map((sym, i) => {
+    const s = allStockData[sym];
+    if (!s) return '';
+    const color = s.positive ? '#10B981' : '#EF4444';
+    const sign = s.positive ? '+' : '';
+    return `
+      <div class="stock-row animate-in delay-${Math.min(i+2, 6)}" id="srow-${sym}" onclick="openStockDetail('${sym}')">
+        <div class="stock-logo" style="background:${s.positive ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)'};color:${color};">${sym.charAt(0)}</div>
+        <div class="stock-left">
+          <div class="stock-sym">${sym}</div>
+          <div class="stock-name">${s.name}</div>
+        </div>
+        <div class="stock-middle">
+          <svg class="sparkline" width="70" height="32" viewBox="0 0 70 32" id="spark-${sym}"></svg>
+        </div>
+        <div class="stock-right">
+          <div class="stock-price" id="price-${sym}">$${s.price.toFixed(2)}</div>
+          <div class="stock-chg" id="chg-${sym}" style="color:${color};">${s.positive ? '▲' : '▼'} ${sign}${s.chg.toFixed(2)}%</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+  
+  // Update portfolio value
+  let portfolioValue = 0;
+  watchlist.forEach(sym => {
+    const s = allStockData[sym];
+    if (s) portfolioValue += s.price * 10; // Assume 10 shares each
+  });
+  document.getElementById('portfolioValue').textContent = '$' + portfolioValue.toFixed(2);
+}
+
+function drawSparkline(id, stock) {
+  const svg = document.getElementById('spark-' + id);
+  if (!svg || !stock) return;
+  const pts = stock.positive ? (stock.sparkUp || [25,26,27,28,29,30,31,32,33,34,35,36,37]) : (stock.sparkDown || [37,36,35,34,33,32,31,30,29,28,27,26,25]);
+  const w = 70, h = 32;
+  const mn = Math.min(...pts), mx = Math.max(...pts);
+  const range = mx - mn || 1;
+  const coords = pts.map((v, i) => {
+    const x = (i / (pts.length - 1)) * w;
+    const y = h - ((v - mn) / range) * (h - 6) - 3;
+    return x + ',' + y;
+  });
+  const color = stock.positive ? '#10B981' : '#EF4444';
+  const polyPts = coords.join(' ');
+  const fillPts = '0,' + h + ' ' + polyPts + ' ' + w + ',' + h;
+  svg.innerHTML = '<defs><linearGradient id="sg-' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="' + color + '" stop-opacity="0.4"/><stop offset="100%" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs><polygon points="' + fillPts + '" fill="url(#sg-' + id + ')"/><polyline points="' + polyPts + '" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+}
+
+function initSparklines() {
+  const watchlist = getWatchlist();
+  watchlist.forEach(sym => {
+    const s = allStockData[sym];
+    if (s) drawSparkline(sym, s);
+  });
+}
+
+function setFilter(f, el) {
+  currentFilter = f;
+  document.querySelectorAll('.stock-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  filterStocks(document.getElementById('stockSearch')?.value || '');
+}
+
+function filterStocks(query) {
+  const q = (query || '').toLowerCase();
+  const watchlist = getWatchlist();
+  watchlist.forEach(sym => {
+    const row = document.getElementById('srow-' + sym);
+    const s = allStockData[sym];
+    if (!row || !s) return;
+    let show = true;
+    if (q && !sym.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q)) show = false;
+    if (currentFilter === 'gainers' && !s.positive) show = false;
+    if (currentFilter === 'losers' && s.positive) show = false;
+    row.style.display = show ? 'flex' : 'none';
+  });
+}
+
+function openStockDetail(sym) {
+  currentDetailStock = sym;
+  const s = allStockData[sym];
+  if (!s) return;
+  document.getElementById('detailSym').textContent = sym;
+  document.getElementById('detailName').textContent = s.name;
+  document.getElementById('detailPrice').textContent = '$' + s.price.toFixed(2);
+  document.getElementById('detailPrice').style.color = s.positive ? 'var(--success)' : 'var(--danger)';
+  const sign = s.positive ? '▲' : '▼';
+  document.getElementById('detailChg').textContent = sign + ' ' + (s.positive ? '+' : '') + '$' + Math.abs(s.chgAbs).toFixed(2) + ' (' + (s.positive ? '+' : '') + s.chg.toFixed(2) + '%)';
+  document.getElementById('detailChg').style.color = s.positive ? 'var(--success)' : 'var(--danger)';
+  document.getElementById('stockModal').classList.add('open');
+}
+
+function showAddStock() {
+  document.getElementById('addStockModal').classList.add('open');
+}
+
+function quickAdd(sym) {
+  addToWatchlist(sym);
+  document.getElementById('addStockModal').classList.remove('open');
+  renderStocksScreen();
+  setTimeout(initSparklines, 100);
+}
+
+// ===================== MODAL HANDLING =====================
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+  if (id === 'cancelModal') {
+    document.getElementById('cancelModalContent').style.display = 'block';
+    document.getElementById('cancelSuccess').classList.remove('show');
+  }
+}
+
+document.querySelectorAll('.modal-overlay').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m) closeModal(m.id); });
+});
+
+// ===================== LOGIN =====================
+function bioLogin() {
+  const btn = event.currentTarget;
+  btn.innerHTML = '<span style="animation:spin 0.6s linear infinite;display:inline-block">...</span> Verifying...';
+  btn.disabled = true;
+  setTimeout(() => { btn.innerHTML = '<span>OK</span> Verified!'; setTimeout(() => goToScreen('dashboard'), 400); }, 1200);
+}
+
+// ===================== PAYWALL =====================
+function openPaymentLink() {
+  window.open('https://nowpayments.io/payment/?iid=4806850097', '_blank');
+}
+
+function setPlan(plan) {
+  const plans = {
+    monthly: { main: '$7.99', period: 'per month' },
+    annual: { main: '$74.99', period: 'per year - save 22%' },
+    lifetime: { main: '$149.99', period: 'one-time - forever access' }
+  };
+  ['monthly', 'annual', 'lifetime'].forEach(p => document.getElementById('btn-' + p)?.classList.remove('active'));
+  document.getElementById('btn-' + plan)?.classList.add('active');
+  const p = plans[plan];
+  document.getElementById('priceMain').textContent = p.main;
+  document.getElementById('pricePeriod').textContent = p.period;
+}
+
+function updatePremiumUI() {
+  if (isPremium) {
+    document.querySelectorAll('.premium-lock-badge').forEach(b => b.remove());
+  }
+}
+
+// ===================== LIVE PRICE UPDATES =====================
+function liveUpdate() {
+  const watchlist = getWatchlist();
+  watchlist.forEach(sym => {
+    const s = allStockData[sym];
+    if (!s) return;
+    const drift = (Math.random() - 0.5) * 0.3;
+    s.price = Math.max(1, s.price + drift);
+    
+    const priceEl = document.getElementById('price-' + sym);
+    if (priceEl) {
+      priceEl.textContent = '$' + s.price.toFixed(2);
+      const row = document.getElementById('srow-' + sym);
+      if (row) {
+        row.classList.add(drift > 0 ? 'flash-green' : 'flash-red');
+        setTimeout(() => row.classList.remove('flash-green', 'flash-red'), 600);
+      }
+      drawSparkline(sym, s);
+    }
+  });
+}
+
+setInterval(liveUpdate, 3000);
+
+// ===================== INITIALIZE =====================
+document.addEventListener('DOMContentLoaded', () => {
+  renderDashboard();
+  updatePremiumUI();
+});
+</script>
+</body>
+</html>
